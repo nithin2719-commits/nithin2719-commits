@@ -35,23 +35,24 @@ jobs:
       # off the default branch don't count as contributions (no feedback loop).
       - name: Publish to the output branch
         env:
+          PANELS: telemetry ops captures
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir out
           if git fetch -q --depth=1 origin output; then
-            for f in telemetry ops; do git show "FETCH_HEAD:$f.svg" > "out/$f.svg" 2>/dev/null || rm -f "out/$f.svg"; done
+            for f in $PANELS; do git show "FETCH_HEAD:$f.svg" > "out/$f.svg" 2>/dev/null || rm -f "out/$f.svg"; done
           fi
           changed=0
-          for f in telemetry ops; do
+          for f in $PANELS; do
             if [ -f "assets/$f.svg" ] && ! cmp -s "assets/$f.svg" "out/$f.svg"; then cp "assets/$f.svg" out/; changed=1; fi
           done
           if [ "$changed" = 0 ]; then echo "panels unchanged"; exit 0; fi
-          if [ ! -f out/telemetry.svg ] || [ ! -f out/ops.svg ]; then echo "incomplete panel set; skipping"; exit 0; fi
+          for f in $PANELS; do [ -f "out/$f.svg" ] || { echo "no $f panel yet; skipping"; exit 0; }; done
           cd out
           git init -q -b output
           git config user.name "Nithin G"
           git config user.email "thangamnithin1980@gmail.com"
-          git add telemetry.svg ops.svg && git commit -qm "live panels"
+          git add ./*.svg && git commit -qm "live panels"
           git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" output
       # Public repos lose scheduled runs after 60 quiet days; re-enabling the workflow resets that clock.
       - name: Keep the schedule alive

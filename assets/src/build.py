@@ -16,6 +16,7 @@ import math
 import os
 import re
 import pathlib
+import random
 import sys
 import time
 import urllib.error
@@ -46,7 +47,7 @@ FACES = {
 VOID = "#000000"
 SIGNAL = "#FFFFFF"
 ASH = "#A3A3A3"     # secondary text
-SMOKE = "#5E5E5E"   # tertiary text, idle states
+SMOKE = "#7A7A7A"   # tertiary text, idle states
 EDGE = "#2E2E2E"    # borders, rules
 GRID = "#1F1F1F"    # background marks
 
@@ -309,28 +310,44 @@ REDUCED = "@media (prefers-reduced-motion:reduce){*{animation:none!important}.g,
 
 
 # ── hero ─────────────────────────────────────────────────────────────────────
+SWEEP, SWEEP_RUN = 7, 2.4  # seconds per loop, seconds the light needs to cross the panel
+
+
+def sweep_at(x, width=1200):
+    return x / width * SWEEP_RUN
+
+
 def hero():
     W, H = 1200, 440
     d = Doc(W, H, "NITHIN — cybersecurity, ethical hacking, AI/ML")
     d.add(f'<rect width="{W}" height="{H}" fill="{VOID}"/>')
 
-    # crosshair field, fading out toward the edges
-    d.defs.append(
-        '<radialGradient id="fade" cx="50%" cy="50%" r="60%">'
-        '<stop offset="0" stop-color="#fff" stop-opacity="1"/>'
-        '<stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
-        f'<mask id="m"><rect width="{W}" height="{H}" fill="url(#fade)"/></mask>'
-        '<pattern id="x" width="60" height="60" patternUnits="userSpaceOnUse" x="0" y="10">'
-        f'<path d="M30,26 V34 M26,30 H34" stroke="{SMOKE}" stroke-width="1"/></pattern>')
-    d.add(f'<rect width="{W}" height="{H}" fill="url(#x)" mask="url(#m)" opacity=".55"/>')
+    # ciphertext at both sides of the name; light runs through it, left to right, every SWEEP seconds.
+    # Each few columns are their own group with their own delay: animated masks don't repaint in an <img>.
+    rng = random.Random(2719)
+    size_c, lh, chunk = 14, 21, 3
+    adv = measure("mr", "0", size_c)
+    ncol = int((W - 68) / adv) // chunk * chunk
+    for c in range(0, ncol, chunk):
+        x = (W - ncol * adv) / 2 + c * adv
+        mid = x + chunk * adv / 2
+        fade = min(1, max(0, (abs(mid - W / 2) - 262) / 190))  # nothing behind the name, full at the edges
+        rows_c = ["".join(rng.choice(CIPHER) for _ in range(chunk)) for _ in range(11)]
+        if fade <= 0.03:
+            continue
+        # keep clear of the subtitle
+        rows_c = [(122 + i * lh, t) for i, t in enumerate(rows_c) if not (i >= 8 and 165 < mid < W - 165)]
+        for y, t in rows_c:
+            d.text(x, y, t, "mr", size_c, "#3c3c3c", extra=f' opacity="{fade:.2f}"')
+        d.add(f'<g class="cz" style="animation-delay:{2.6 + sweep_at(mid):.2f}s">')
+        for y, t in rows_c:
+            d.text(x, y, t, "mr", size_c, "#f0f0f0", extra=f' opacity="{fade:.2f}"')
+        d.add("</g>")
 
     # frame
     d.add(f'<path d="{chamfer(14, 14, W - 28, H - 28, tr=30, bl=30)}" fill="none" stroke="{EDGE}"/>')
     d.add(bracket(14, 14, 26, 1, 1))
     d.add(bracket(W - 14, H - 14, 26, -1, -1))
-    fw, fh, cut = W - 28, H - 28, 30
-    perim = 2 * (fw - cut) + 2 * (fh - cut) + 2 * cut * 2 ** 0.5
-    pulse(d, chamfer(14, 14, fw, fh, tr=cut, bl=cut), perim, "frame", 9, 2.4, dash=170, width=2)
     d.defs.append('<filter id="neon" x="-20%" y="-40%" width="140%" height="180%">'
                   '<feGaussianBlur stdDeviation="9" result="b"/>'
                   '<feComponentTransfer in="b" result="s"><feFuncA type="linear" slope=".6"/></feComponentTransfer>'
@@ -382,15 +399,18 @@ def hero():
         d.text(cx, base, ch, "ob", size, SIGNAL, "middle", cls="f",
                extra=f' style="animation-delay:{t0 + 7 * step:.2f}s"')
 
-    # glitch tears: two horizontal slices of the word, shoved sideways for a few frames
+    # as the sweep passes a letter, two slices of it jump sideways for a few frames
     top = base - size * 0.72
-    for n, (y0, hgt, fill) in enumerate([(top + 18, 22, SIGNAL), (top + 58, 14, ASH)]):
+    for n, (y0, hgt, fill, dx) in enumerate([(top + 18, 22, SIGNAL, -13), (top + 58, 14, ASH, 16)]):
         d.defs.append(f'<clipPath id="s{n}"><rect x="0" y="{y0:.0f}" width="{W}" height="{hgt}"/></clipPath>')
-        letters = "".join(
-            f'<text x="{cx:.1f}" y="{base}" font-family="ob" font-size="{size}" fill="{fill}" '
-            f'text-anchor="middle">{ch}</text>' for cx, ch in cells)
-        d.add(f'<g clip-path="url(#s{n})"><g class="gl gl{n}">'
-              f'<rect x="0" y="{y0:.0f}" width="{W}" height="{hgt}" fill="{VOID}"/>{letters}</g></g>')
+        d.add(f'<g clip-path="url(#s{n})">')
+        for cx, ch in cells:
+            w = measure("ob", ch, size)
+            d.add(f'<g class="gl gl{n}" style="animation-delay:{2.6 + sweep_at(cx):.2f}s">'
+                  f'<rect x="{cx - w / 2 - 3:.1f}" y="{y0:.0f}" width="{w + 6:.1f}" height="{hgt}" fill="{VOID}"/>'
+                  f'<text x="{cx + dx:.1f}" y="{base}" font-family="ob" font-size="{size}" fill="{fill}" '
+                  f'text-anchor="middle">{ch}</text></g>')
+        d.add("</g>")
 
     sub = "CYBERSECURITY  //  ETHICAL HACKING  //  AI + ML"
     d.text(W / 2, 318, sub, "om", 17, ASH, "middle", 7, "f late", ' style="animation-delay:1.6s"')
@@ -422,12 +442,10 @@ def hero():
         "@keyframes blink{50%{opacity:0}}"
         ".alarm{animation:lock .01s linear 2.05s forwards,alarm 1.6s steps(1) 2.6s infinite}"
         "@keyframes alarm{50%{opacity:.3}}"
-        ".gl{opacity:0;animation:tear 7s linear 2.6s infinite}"
-        ".gl1{animation-name:tear2}"
-        "@keyframes tear{0%,93%,100%{opacity:0;transform:translateX(0)}"
-        "93.5%{opacity:1;transform:translateX(-14px)}95%{opacity:1;transform:translateX(9px)}96%{opacity:0}}"
-        "@keyframes tear2{0%,93.8%,100%{opacity:0;transform:translateX(0)}"
-        "94.2%{opacity:1;transform:translateX(18px)}95.6%{opacity:1;transform:translateX(-6px)}96.4%{opacity:0}}"
+        f".gl{{opacity:0;animation:tear {SWEEP}s steps(1) infinite}}"
+        "@keyframes tear{0%{opacity:1}2.4%{opacity:0}3.4%{opacity:1}4.6%,100%{opacity:0}}"
+        f".cz{{opacity:0;animation:cz {SWEEP}s linear infinite}}"
+        "@keyframes cz{0%{opacity:0}1.5%{opacity:1}12%,100%{opacity:0}}"
         + REDUCED)
     d.save("hero.svg")
 
@@ -483,18 +501,18 @@ FETCH = [
     ("OS", "BlackArch Linux x86_64"),
     ("WM", "Hyprland  (graphite-mono rice)"),
     ("Shell", "zsh"),
-    ("Degree", "B.E CSE, Cybersecurity"),
-    ("Location", "India"),
+    ("Degree", "B.E CSE, Cybersecurity, India"),
     ("Focus", "Ethical hacking, CTFs, AI/ML, backend"),
+    ("Research", "SignFlow, under review at IEEE SPL"),
     ("Learning", "Django, FastAPI, malware analysis"),
     ("Toolkit", "Burp Suite, Wireshark, Metasploit, Ghidra"),
-    ("Building", "KRYPT, AGX, BlackArch Toolbox"),
+    ("Building", "AGX, KRYPT, SignFlow"),
     ("Motto", "Break things ethically. Fix them permanently."),
 ]
 
 
 def fetch():
-    W, H = 1000, 512
+    W, H = 1000, 520
     d = Doc(W, H, "fastfetch: nithin@blackarch")
     d.add(f'<path d="{chamfer(0.5, 0.5, W - 1, H - 1, tr=24, bl=24)}" fill="{VOID}" stroke="{EDGE}"/>')
     d.add(f'<path d="M0.5,40 H{W - 0.5}" stroke="{EDGE}"/>')
@@ -559,7 +577,7 @@ ARSENAL = [
     (("AI / ML", ""), [
         ("tensorflow", "TensorFlow", "deep learning"), ("scikitlearn", "scikit-learn", "classic ml"),
         ("nvidia", "CUDA", "rtx 3070 ti"), ("ollama", "Ollama", "local llms"),
-        ("claude", "Claude Code", "agent ops"), None]),
+        ("claude", "Claude Code", "agent ops"), ("pytorch", "PyTorch", "deep learning")]),
     (("SYSTEMS", "+ CREATIVE"), [
         ("archlinux", "Arch Linux", "base os"), ("hyprland", "Hyprland", "wayland wm"),
         ("docker", "Docker", "containers"), ("git", "Git", "versioning"),
@@ -678,19 +696,277 @@ def chip(slug, ico, name, handle):
     d.save(f"c-{slug}.svg")
 
 
-# ── operations: one `ls -la` row per project, a scan wave running down the list ──
-# KRYPT is private, so the API can't list it — it stays pinned. Everything else is live:
-# your most recently pushed original repos, newest first.
-OPS_PINNED = [("KRYPT", "Autonomous CTF triage and flag hunter.", "PRIVATE", True)]
-OPS_TILES = 6  # the grid is 3×2
-OPS_NOTES = {  # hand-written one-liners; other repos use their About text, else their README's first line
-    "KRYPT": "Autonomous CTF triage and flag hunter.",
-    "AGX": "Operations console for autonomous coding agents.",
-    "blackarch_toolbox": "One menu for all ~4000 BlackArch tools.",
-    "HYPRLAND-CONFIGS": "Graphite-monochrome Hyprland rice for Arch.",
-    "Medios": "Offline pharmacy POS and inventory system.",
-    "Mailflow": "Gmail threat detection + heuristic defense.",
-}
+# ── flagship: one wide panel per headline project, each with its own moving diagram ──
+def flagship(d, path, name, desc, stats, tag=None):
+    """The shared left half: path, name, two lines of text, three numbers."""
+    W, H = d.w, d.h
+    d.add(f'<path d="{chamfer(0.5, 0.5, W - 1, H - 1, tr=24, bl=24)}" fill="{VOID}" stroke="{EDGE}"/>')
+    d.text(36, 42, path, "mr", 12, SMOKE)
+    if tag:
+        tx = 36 + measure("mr", path, 12) + 14
+        tw = measure("mb", tag, 10, 1.5) + 14
+        d.add(f'<rect x="{tx:.1f}" y="29" width="{tw:.1f}" height="18" fill="{SIGNAL}"/>')
+        d.text(tx + 7.7, 41.8, tag, "mb", 10, VOID, ls=1.5)
+    d.text(35, 90, name, "ob", 38, SIGNAL, ls=3)
+    for i, line in enumerate(desc):
+        d.text(36, 122 + i * 21, line, "mr", 14, ASH)
+    x = 36
+    for i, (num, label) in enumerate(stats):
+        if i:
+            d.add(f'<path d="M{x - 18:.1f},{H - 70} V{H - 30}" stroke="{EDGE}"/>')
+        d.text(x, H - 49, num, "ob", 20, SIGNAL, ls=.5)
+        d.text(x, H - 30, label, "mr", 11.5, ASH)
+        x += max(measure("ob", num, 20, .5), measure("mr", label, 11.5)) + 36
+    d.add(bracket(W - 1.5, H - 1.5, 16, -1, -1))
+
+
+PROVIDERS = ["Cerebras", "ChatAnywhere", "Gemini", "GitHub Models", "Groq", "Hugging Face", "Kilo", "LocalAI",
+             "Mistral", "NVIDIA", "Ollama", "OpenCode Zen", "OpenRouter", "OVH", "Z.ai"]
+
+
+def flag_agx():
+    """Fifteen model providers; a question hits a limit on one and is answered by the next."""
+    W, H = 1000, 260
+    d = Doc(W, H, "AGX — your own AI assistant on your own computer, on free models")
+    flagship(d, "~/flagship/agx", "AGX",
+             ["My own AI assistant, on my own machine.", "Free models, real tools, open source."],
+             [("15", "model providers"), ("3", "ways in: web, shell, phone"), ("MIT", "license")])
+    glow(d, std=2.4)
+    cx, cy, nx = 572, H / 2, 838
+    pitch = 14.6
+    ys = [cy + (i - 7) * pitch for i in range(15)]
+    curve = lambda y: f"M{cx + 34},{cy} C{cx + 130},{cy} {nx - 110},{y:.1f} {nx - 8},{y:.1f}"
+    for y in ys:
+        d.add(f'<path d="{curve(y)}" fill="none" stroke="#3a3a3a"/>')
+    for name, y in zip(PROVIDERS, ys):
+        d.add(f'<rect x="{nx - 6}" y="{y - 3:.1f}" width="6" height="6" fill="{SMOKE}"/>')
+        d.text(nx + 10, y + 3.8, name, "mr", 11, SMOKE)
+    miss, hit = PROVIDERS.index("Gemini"), PROVIDERS.index("NVIDIA")
+    for idx, cls in ((miss, "miss"), (hit, "hit")):
+        y = ys[idx]
+        d.add(f'<g class="{cls}"><path d="{curve(y)}" pathLength="100" fill="none" stroke="{SIGNAL}" '
+              f'stroke-width="2" stroke-dasharray="100 100" filter="url(#glow)" class="{cls}p"/><g class="{cls}t">')
+        d.add(f'<rect x="{nx - 7}" y="{y - 4:.1f}" width="8" height="8" fill="{SIGNAL}"/>')
+        d.add(f'<rect x="{nx + 8}" y="{y - 7:.1f}" width="150" height="14" fill="{VOID}"/>')
+        d.text(nx + 10, y + 3.8, PROVIDERS[idx], "mb", 11, SIGNAL)
+        d.text(nx + 10 + measure("mb", PROVIDERS[idx], 11) + 9, y + 3.8,
+               "limit hit" if cls == "miss" else "answers", "mr", 11, ASH)
+        d.add("</g></g>")
+    d.add(f'<circle cx="{cx}" cy="{cy}" r="34" fill="{VOID}" stroke="{SIGNAL}" stroke-width="2"/>')
+    d.add(f'<circle cx="{cx}" cy="{cy}" r="27" fill="none" stroke="{SMOKE}" stroke-dasharray="2 5"/>')
+    d.text(cx + .5, cy + 4.6, "AGX", "ob", 13, SIGNAL, "middle", 1)
+    d.css.append(
+        ".miss{opacity:0;animation:miss 8s linear infinite}.missp{animation:draw1 8s linear infinite}"
+        ".misst{animation:t1 8s steps(1) infinite}"
+        ".hit{animation:hit 8s linear infinite}.hitp{animation:draw2 8s linear infinite}.hitt{animation:t2 8s steps(1) infinite}"
+        "@keyframes miss{0%,28%{opacity:1}34%,100%{opacity:0}}"
+        "@keyframes draw1{0%{stroke-dashoffset:100}10%,100%{stroke-dashoffset:0}}"
+        "@keyframes t1{0%{opacity:0}10%,100%{opacity:1}}"
+        "@keyframes hit{0%,30%{opacity:0}31%,94%{opacity:1}100%{opacity:0}}"
+        "@keyframes draw2{0%,31%{stroke-dashoffset:100}42%,100%{stroke-dashoffset:0}}"
+        "@keyframes t2{0%{opacity:0}42%,100%{opacity:1}}" + REDUCED)
+    d.save("f-agx.svg")
+
+
+# the 21 landmarks of an open hand, in the order hand trackers number them (0 = wrist)
+HAND = [(.50, .97), (.35, .87), (.23, .75), (.14, .64), (.06, .55), (.35, .53), (.31, .34), (.29, .22), (.275, .11),
+        (.49, .49), (.49, .28), (.49, .15), (.49, .03), (.62, .52), (.65, .33), (.67, .21), (.685, .10),
+        (.73, .60), (.80, .46), (.845, .37), (.885, .28)]
+BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11), (11, 12),
+         (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (17, 18), (18, 19), (19, 20), (0, 17)]
+
+
+def flag_signflow():
+    """A tracked hand feeds twelve streams (7 skeleton, 5 video) that fuse into one prediction."""
+    W, H = 1000, 260
+    d = Doc(W, H, "SignFlow — real-time sign language recognition with a 12-stream hybrid model")
+    flagship(d, "~/flagship/signflow", "SIGNFLOW",
+             ["Sign language to text, in real time.", "Paper under review at IEEE SPL."],
+             [("87.03%", "top-1, ASL Citizen"), ("2,731", "signs"), ("72 ms", "per clip")])
+    glow(d, std=2.2)
+    hx, hy, hs = 506, 44, 168
+    P = [(hx + x * hs, hy + y * hs) for x, y in HAND]
+    for a, b in BONES:
+        d.add(f'<path d="M{P[a][0]:.1f},{P[a][1]:.1f} L{P[b][0]:.1f},{P[b][1]:.1f}" stroke="{ASH}" stroke-width="1.6"/>')
+    for i, (x, y) in enumerate(P):
+        tip = i in (4, 8, 12, 16, 20)
+        d.add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{4.4 if tip else 3.2}" fill="{SIGNAL if tip else VOID}" '
+              f'stroke="{SIGNAL}" stroke-width="1.6"/>')
+    x0, x1, fy = 684, 862, H / 2
+    for i in range(12):
+        ys = 47 + i * 15.1
+        amp, freq = 3.6, 2.2 + (i * 5 % 7) * .45
+        pts = []
+        for k in range(61):
+            u = k / 60
+            ease = u * u * (3 - 2 * u)
+            pts.append((x0 + u * (x1 - x0), ys + (fy - ys) * ease + amp * (1 - ease) * math.sin(u * freq * 6.283 + i)))
+        path = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+        skel = i < 7
+        d.add(f'<path d="{path}" fill="none" stroke="{SMOKE if skel else "#4a4a4a"}" stroke-width="1.2"/>')
+        d.add(f'<path class="st" style="animation-delay:-{(i * 7 % 12) * .25:.2f}s" d="{path}" pathLength="100" fill="none" '
+              f'stroke="{SIGNAL if skel else "#bdbdbd"}" stroke-width="2" stroke-linecap="round" stroke-dasharray="9 100"/>')
+    d.text(x0, 30, "7 skeleton", "mr", 11, ASH)
+    d.text(x0, H - 24, "5 video", "mr", 11, ASH)
+    d.add(f'<circle cx="{x1 + 5}" cy="{fy}" r="7" fill="{SIGNAL}" filter="url(#glow)"/>')
+    d.add(f'<path d="M{x1 + 12},{fy} H{x1 + 26}" stroke="{SIGNAL}" stroke-width="2"/>')
+    d.add(f'<rect x="{x1 + 26}" y="{fy - 17}" width="76" height="34" fill="{SIGNAL}"/>')
+    d.text(x1 + 64.5, fy + 5, "HELLO", "ob", 14, VOID, "middle", 1)
+    d.css.append(".st{animation:st 3s linear infinite}@keyframes st{from{stroke-dashoffset:9}to{stroke-dashoffset:-100}}"
+                 + REDUCED + "@media (prefers-reduced-motion:reduce){.st{display:none}}")
+    d.save("f-signflow.svg")
+
+
+CIPHER = "0123456789abcdefABCDEF#%&@$/<>?*=+{}[]:;~^"
+
+
+def flag_krypt():
+    """A block of ciphertext; one line of it resolves, character by character, into a flag."""
+    W, H = 1000, 260
+    d = Doc(W, H, "KRYPT — autonomous CTF solver")
+    flagship(d, "~/flagship/krypt", "KRYPT",
+             ["Autonomous CTF solver. Reads the challenge,", "runs the tools, comes back with the flag."],
+             [("6", "categories, web to pwn"), ("0", "hints used"), ("LOCAL", "runs on my machine")], tag="PRIVATE")
+    rng = random.Random(1337)
+    size, rows, ncol = 17, 9, 44
+    adv, lh = measure("mr", "0", size), 23
+    x0, y0 = W - 36 - ncol * adv, 46
+    flag = "flag{nah_id_hack}"
+    mid, c0 = 4, (ncol - len(flag)) // 2
+    d.defs.append('<linearGradient id="kf" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".15"/>'
+                  '<stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="#fff"/></linearGradient>'
+                  f'<mask id="km" maskUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}">'
+                  f'<rect x="{x0:.0f}" y="0" width="{W - x0:.0f}" height="{H}" fill="url(#kf)"/></mask>')
+    d.add('<g mask="url(#km)">')
+    for r in range(rows):
+        line = [rng.choice(CIPHER) for _ in range(ncol)]
+        if r == mid:
+            for c in range(c0 - 1, c0 + len(flag) + 1):
+                line[c] = " "
+        d.text(x0, y0 + r * lh, "".join(line), "mr", size, ["#3a3a3a", "#4a4a4a", "#333333"][r % 3])
+    d.add("</g>")
+    y = y0 + mid * lh
+    d.add(f'<rect x="{x0 + (c0 - 1) * adv + 2:.1f}" y="{y - 17}" width="{(len(flag) + 2) * adv - 4:.1f}" height="23" '
+          f'fill="{VOID}" stroke="{SIGNAL}"/>')
+    order = list(range(len(flag)))
+    rng.shuffle(order)
+    for i, ch in enumerate(flag):
+        x = x0 + (c0 + i) * adv
+        at = 12 + order[i] * 2.6  # percent of the loop at which this character gives in
+        d.text(x, y, rng.choice(CIPHER), "mr", size, SMOKE, cls=f"n n{i}")
+        d.text(x, y, ch, "mb", size, SIGNAL, cls=f"c{i}")
+        d.css.append(f".n{i}{{animation:n{i} 9s steps(1) infinite}}.c{i}{{animation:c{i} 9s steps(1) infinite}}"
+                     f"@keyframes n{i}{{0%{{opacity:1}}{at:.1f}%,100%{{opacity:0}}}}"
+                     f"@keyframes c{i}{{0%{{opacity:0}}{at:.1f}%,100%{{opacity:1}}}}")
+    d.css.append(".n{opacity:0}" + REDUCED)
+    d.save("f-krypt.svg")
+
+
+# ── captures: every CTF write-up is one square, read live from the write-ups repo ──
+WRITEUPS = "CTF-writeups"
+CATEGORIES = [  # (label, words that decide it); a write-up is filed under the first half of its category
+    ("forensics", ("forensic", "stego")), ("reversing", ("rev", "unity", "firmware")), ("crypto", ("crypto", "algo")),
+    ("osint", ("osint",)), ("android", ("android",)), ("signals", ("signal",)), ("web", ("web",)), ("pwn", ("pwn",))]
+
+
+def category(raw):
+    parts = [p.strip().lower() for p in raw.split("/")]
+    for part in parts:
+        for label, words in CATEGORIES:
+            if any(w in part for w in words):
+                return label
+    return "misc"
+
+
+def captures_data():
+    cache = HERE / "captures.json"
+    try:
+        text = _get(f"https://raw.githubusercontent.com/{USER}/{WRITEUPS}/HEAD/README.md", as_json=False)
+        event, rows = "", []
+        for line in text.splitlines():
+            if line.startswith("## "):
+                event = re.sub(r"\s*\(\d+\)\s*$", "", line[3:]).strip()
+            m = re.match(r"\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*\[.*\]\(.+\.md\)\s*\|", line)
+            if m:
+                rows.append({"event": event, "name": m.group(1), "cat": category(m.group(2))})
+        if not rows:
+            raise ValueError("no write-ups found in the README")
+        cache.write_text(json.dumps(rows))
+        return rows
+    except Exception as e:
+        print(f"  ! write-ups fetch failed ({e}); using {cache.name}")
+        return json.loads(cache.read_text())
+
+
+def captures():
+    rows = captures_data()
+    count = {}
+    for r in rows:
+        count[r["cat"]] = count.get(r["cat"], 0) + 1
+    cats = sorted((c for c in count if c != "misc"), key=lambda c: -count[c]) + (["misc"] if "misc" in count else [])
+    W, rh, top = 1000, 27, 44
+    H = max(top + len(cats) * rh + 28, 260)
+    d = Doc(W, H, f"{len(rows)} CTF write-ups: " + ", ".join(f"{c} {count[c]}" for c in cats))
+    d.add(f'<path d="{chamfer(0.5, 0.5, W - 1, H - 1, tr=24, bl=24)}" fill="{VOID}" stroke="{EDGE}"/>')
+    d.text(35, 112, str(len(rows)), "ob", 76, SIGNAL, ls=2)
+    d.text(36, 142, "challenges solved", "mr", 14, ASH)
+    d.text(36, 162, "and written up", "mr", 14, ASH)
+    events = []
+    for r in rows:
+        if r["event"] not in events and not r["event"].lower().startswith("other"):
+            events.append(r["event"])
+    for i, e in enumerate(events[:3]):
+        n = sum(r["event"] == e for r in rows)
+        d.text(36, H - 28 - (min(len(events), 3) - 1 - i) * 20, f"{n:>2}", "mb", 12, SIGNAL)
+        d.text(62, H - 28 - (min(len(events), 3) - 1 - i) * 20, e, "mr", 12, ASH)
+    d.add(f'<path d="M300,40 V{H - 28}" stroke="{EDGE}"/>')
+    x0, right = 446, W - 76
+    pitch = min(24, (right - x0) / max(count.values()))
+    k = 0
+    for i, c in enumerate(cats):
+        y = top + i * rh
+        d.text(332, y + 13, c, "mr", 13, SIGNAL if i == 0 else ASH)
+        for j in range(count[c]):
+            d.add(f'<rect class="sq" style="animation-delay:{.2 + k * .022:.2f}s" x="{x0 + j * pitch:.1f}" y="{y}" '
+                  f'width="{pitch - 5:.1f}" height="17" fill="{SIGNAL if i == 0 else "#c4c4c4" if c != "misc" else SMOKE}"/>')
+            k += 1
+        d.text(W - 36, y + 13, str(count[c]), "mb", 13, SIGNAL if i == 0 else ASH, "end")
+    d.css.append(".sq{animation:sq .3s steps(2) both}@keyframes sq{from{opacity:0}to{opacity:1}}" + REDUCED)
+    d.save("captures.svg")
+
+
+# ── operations: linked cards for the other projects, then a live log of recent pushes ──
+CARDS = [
+    ("mailflow", "MAILFLOW", "Catches phishing, fake invoices and lookalike domains inside Gmail.", "FASTAPI + CHROME"),
+    ("toolbox", "BLACKARCH TOOLBOX", "One key opens any of BlackArch's ~4000 tools. Linux, macOS, Windows.", "BASH"),
+    ("hyprland", "HYPRLAND-CONFIGS", "My whole desktop in one repo: a graphite rice that installs itself.", "CSS + SHELL"),
+    ("medios", "MEDIOS", "Offline billing and stock for a pharmacy. GST, expiry alerts, reports.", "PYTHON + REACT"),
+]
+
+
+def wrap(text, key, size, width):
+    lines, cur = [], ""
+    for word in text.split():
+        if cur and measure(key, f"{cur} {word}", size) > width:
+            lines.append(cur); cur = word
+        else:
+            cur = f"{cur} {word}".strip()
+    return lines + [cur]
+
+
+def card(slug, name, desc, stack, right=False, below=0):
+    """Half a row: the gap between two cards is part of the image, so they sit edge to edge at 50% width."""
+    W, H, gap = 500, 158, 6
+    x, w = (gap if right else 0), W - gap
+    d = Doc(W, H + below, f"{name}: {desc}")
+    d.add(f'<path d="{chamfer(x + 0.5, 0.5, w - 1, H - 1, tr=16)}" fill="{VOID}" stroke="{EDGE}"/>')
+    d.add(bracket(x + w - 1.5, H - 1.5, 12, -1, -1))
+    d.text(x + 24, 44, name, "ob", 20, SIGNAL, ls=1.4)
+    for i, line in enumerate(wrap(desc, "mr", 14, w - 48)):
+        d.text(x + 24, 74 + i * 21, line, "mr", 14, ASH)
+    d.add(f'<rect x="{x + 24}" y="{H - 31}" width="8" height="8" fill="{SIGNAL}"/>')
+    d.text(x + 40, H - 23, stack, "mr", 11.5, ASH, ls=1.2)
+    d.save(f"p-{slug}.svg")
 
 
 def readme_blurb(repo):
@@ -718,24 +994,28 @@ def readme_blurb(repo):
     return re.split(r"(?<=[.!?])\s", text)[0] if text else ""
 
 
+OPS_ROWS = 5
+OPS_NOTES = {  # hand-written one-liners; other repos use their About text, else their README's first line
+    "AGX": "My own AI assistant, on free models.",
+    "SIGNFLOW": "Real-time sign language recognition.",
+    "CTF-writeups": "Every challenge I solved, and how.",
+    "blackarch_toolbox": "One menu for all ~4000 BlackArch tools.",
+    "HYPRLAND-CONFIGS": "Graphite-monochrome Hyprland rice for Arch.",
+    "Medios": "Offline pharmacy POS and inventory system.",
+    "Mailflow": "Gmail threat detection for small businesses.",
+}
+
+
 def ops_data():
-    """Rows for the OPERATIONS panel: KRYPT pinned, then the most recently pushed original repos."""
+    """Rows for the push log: the most recently pushed original repos, newest first."""
     cache = HERE / "ops.json"
     try:
         repos = _get(f"https://api.github.com/users/{USER}/repos?per_page=100&sort=pushed")
-        key = lambda name: re.sub(r"[^a-z0-9]", "", name.lower())  # KRYPT == krypt == Krypt_ == k-rypt
         # /users/<u>/repos only ever returns PUBLIC repos, so private ones can never leak in here
         originals = [r for r in repos if not r["fork"] and not r.get("private") and r["name"].lower() != USER.lower()]
-        public = {key(r["name"]) for r in originals}
-        # a pinned card only stands in while that repo is private; once public it shows up live instead
-        rows = [{"name": n, "desc": dsc, "chip": c, "private": True, "pushed": None, "pid": 2719}
-                for n, dsc, c, _ in OPS_PINNED if key(n) not in public]
-        for r in originals[:OPS_TILES - len(rows)]:
-            rows.append({
-                "name": r["name"].replace("_", " ").upper().strip(),
-                "desc": OPS_NOTES.get(r["name"]) or (r["description"] or "").strip() or readme_blurb(r["name"]) or "—",
-                "chip": (r["language"] or "repo").upper(), "private": False,
-                "pushed": r["pushed_at"][:10], "pid": 3000 + r["id"] % 60000})
+        rows = [{"name": r["name"], "lang": (r["language"] or "").lower(), "pushed": r["pushed_at"][:10],
+                 "desc": OPS_NOTES.get(r["name"]) or (r["description"] or "").strip() or readme_blurb(r["name"])}
+                for r in originals[:OPS_ROWS]]
         cache.write_text(json.dumps(rows))
         return rows
     except Exception as e:
@@ -743,64 +1023,37 @@ def ops_data():
         return json.loads(cache.read_text())
 
 
-OPS_ICONS = {  # 24-unit line art, drawn in white strokes
-    "KRYPT": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
-             '<circle cx="12" cy="16" r="1.4" fill="#fff"/>',
-    "AGX": '<circle cx="12" cy="4.5" r="2.3"/><circle cx="4.5" cy="18.5" r="2.3"/><circle cx="19.5" cy="18.5" r="2.3"/>'
-           '<circle cx="12" cy="13" r="2"/><path d="M12 6.8V11M10.4 14.4 6.2 17M13.6 14.4 17.8 17M6.8 18.5h10.4"/>',
-    "MAILFLOW": '<rect x="2.5" y="5.5" width="17" height="12" rx="1.5"/><path d="m2.5 7 8.5 6 8.5-6"/>'
-                '<path d="M18 13.5l3.5 1.2v2.6c0 2.2-1.6 3.4-3.5 4-1.9-.6-3.5-1.8-3.5-4v-2.6z" fill="#000"/>',
-    "HYPRLAND-CONFIGS": '<rect x="3" y="4" width="8.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/>'
-                        '<rect x="13.5" y="13" width="7.5" height="7" rx="1.5"/>',
-    "MEDIOS": '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
-}
-DEFAULT_ICON = '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 10 3 2.5L7 15M12 15h5"/>'
+def fit(text, key, size, width):
+    """The text itself, or as many whole words of it as fit, with an ellipsis."""
+    if measure(key, text, size) <= width:
+        return text
+    words = text.split()
+    while words and measure(key, " ".join(words) + " …", size) > width:
+        words.pop()
+    return " ".join(words).rstrip(" ,;:-") + " …"
 
 
 def ops():
-    """OPERATIONS as a grid of project tiles; a glowing spotlight hops from tile to tile."""
-    rows = ops_data()[:6]
+    """A live push log under the project cards."""
+    rows = ops_data()
     today = dt.date.today()
-    W, gap, tw, th = 1000, 16, 0, 140
-    tw = (W - 2 * gap) / 3
-    H = 2 * th + gap
-    d = Doc(W, H, "Operations: " + "; ".join(f"{r['name']} — {r['desc']}" for r in rows))
-    glow(d, std=2.6)
-    n = len(rows)
+    W, rh, top = 1000, 28, 66
+    H = top + len(rows) * rh + 8
+    d = Doc(W, H, "Recently pushed: " + ", ".join(r["name"] for r in rows))
+    d.add(f'<path d="{chamfer(0.5, 0.5, W - 1, H - 1, tr=16, bl=16)}" fill="{VOID}" stroke="{EDGE}"/>')
+    d.text(28, 32, "~", "mb", 13, SIGNAL)
+    d.text(44, 32, "❯ ls -t ~/ops", "mr", 13, ASH)
+    d.add(f'<rect class="cur" x="{44 + measure("mr", "❯ ls -t ~/ops", 13) + 7:.1f}" y="20" width="8" height="15" fill="{SIGNAL}"/>')
+    d.text(W - 28, 32, "live", "mr", 12, SMOKE, "end")
     for i, r in enumerate(rows):
-        x, y = (i % 3) * (tw + gap), (i // 3) * (th + gap)
-        shape = chamfer(x + 0.5, y + 0.5, tw - 1, th - 1, tr=14)
-        d.add(f'<path d="{shape}" fill="{VOID}" stroke="{EDGE}"/>')
-        d.add(f'<path class="spot s{i}" d="{shape}" fill="none" stroke="{SIGNAL}" stroke-width="1.6" filter="url(#glow)"/>')
-        d.add(bracket(x + tw - 1.5, y + th - 1.5, 12, -1, -1))
-        slug = ("." if r["private"] else "") + r["name"].lower().replace(" ", "-")
-        d.text(x + 20, y + 30, f"~/ops/{slug}", "mr", 10.5, SMOKE)
-        size = min(17, 17 * (tw - 40) / measure("ob", r["name"], 17, 1.2))
-        d.text(x + 20, y + 56, r["name"], "ob", round(size, 2), SIGNAL, ls=1.2)
-        words, lines, cur = r["desc"].split(), [], ""
-        for w_ in words:
-            if measure("mr", f"{cur} {w_}".strip(), 11.5) > tw - 40:
-                lines.append(cur); cur = w_
-            else:
-                cur = f"{cur} {w_}".strip()
-        lines.append(cur)
-        for k, line in enumerate(lines[:2]):
-            d.text(x + 20, y + 80 + k * 17, line, "mr", 11.5, ASH)
-        fy = y + th - 15
-        if r["private"]:
-            d.add(f'<rect x="{x + 20}" y="{fy - 10}" width="7" height="7" fill="{SIGNAL}"/>')
-            d.text(x + 33, fy - 3, "PRIVATE", "mb", 10, SIGNAL, ls=1.5)
-            d.text(x + tw - 20, fy - 3, "classified", "mr", 10.5, SMOKE, "end")
-        else:
-            age = (today - dt.date.fromisoformat(r["pushed"])).days
-            when = "today" if age == 0 else f"{age}d ago" if age < 60 else f"{age // 30}mo ago"
-            d.add(f'<rect x="{x + 20}" y="{fy - 10}" width="7" height="7" fill="none" stroke="{ASH}"/>')
-            d.text(x + 33, fy - 3, r["chip"], "mr", 10, ASH, ls=1.5)
-            d.text(x + tw - 20, fy - 3, f"pushed {when}", "mr", 10.5, SMOKE, "end")
-        span = 100 / n
-        d.css.append(f".s{i}{{opacity:0;animation:spot {n * 1.6:.1f}s linear {0.6 + i * 1.6:.1f}s infinite}}")
-    d.css.append(f"@keyframes spot{{0%{{opacity:0}}3%{{opacity:1}}{span - 2:.1f}%{{opacity:1}}{span + 2:.1f}%,100%{{opacity:0}}}}"
-                 + REDUCED.replace(".pulse,.beam{display:none}", ".pulse,.beam,.spot{display:none}"))
+        y = top + i * rh
+        age = (today - dt.date.fromisoformat(r["pushed"])).days
+        when = "today" if age <= 0 else f"{age}d ago" if age < 60 else f"{age // 30}mo ago"
+        d.text(28, y, when, "mr", 13, SMOKE)
+        d.text(118, y, fit(r["name"], "mb", 13, 180), "mb", 13, SIGNAL)
+        d.text(312, y, fit(r["desc"], "mr", 13, 520), "mr", 13, ASH)
+        d.text(W - 28, y, r["lang"], "mr", 13, SMOKE, "end")
+    d.css.append(".cur{animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}" + REDUCED)
     d.save("ops.svg")
 
 
@@ -889,7 +1142,7 @@ def telemetry():
         (f"{total:,}", "contributions", "last 12 months"),
         (str(longest[0]), "longest streak", f"{_fmt(longest[1])} – {_fmt(longest[2])}" if longest[0] else "—"),
         (str(current), "current streak", "days running"),
-        (str(peak["count"]), "peak day", _fmt(peak["date"])),
+        (f"{peak['count']:,}", "peak day", _fmt(peak["date"])),
     ]
     col = (W - 72) / 4
     for i, (num, label, sub) in enumerate(stats):
@@ -936,7 +1189,7 @@ def telemetry():
     d.css.append(".sig{animation:sig 6s linear infinite}@keyframes sig{from{stroke-dashoffset:60}to{stroke-dashoffset:-1000}}")
     kx, ky = pts[win.index(wpk)]
     d.add(f'<circle cx="{kx:.1f}" cy="{ky:.1f}" r="3.5" fill="{SIGNAL}"/>')
-    d.text(kx, ky - 9, str(wpk["count"]), "mr", 10.5, ASH, "middle")
+    d.text(kx, ky - 9, f"{wpk['count']:,}", "mr", 10.5, ASH, "middle")
     d.add(f'<circle class="now" cx="{pts[-1][0]:.1f}" cy="{pts[-1][1]:.1f}" r="3.5" fill="{SIGNAL}"/>')
     for i in (0, len(win) // 2, len(win) - 1):
         anchor = "start" if i == 0 else "end" if i == len(win) - 1 else "middle"
@@ -1039,7 +1292,7 @@ def footer():
 
 if __name__ == "__main__":
     if "--live" in sys.argv or "--telemetry" in sys.argv:  # what the scheduled refresh job runs
-        for panel in (telemetry, ops):
+        for panel in (telemetry, ops, captures):
             try:
                 panel()
             except Exception as e:  # GitHub unreachable and no cache: keep the last published panel
@@ -1051,18 +1304,27 @@ if __name__ == "__main__":
     for i, (slug, title, note) in enumerate([
         ("whoami", "WHOAMI", "uid=0(nithin) gid=0(root) groups=ctf"),
         ("arsenal", "ARSENAL", "pacman -Sg blackarch | wc -l"),
-        ("ops", "OPERATIONS", "ls -la ~/ops"),
+        ("flagship", "FLAGSHIP", "ls ~/flagship | head -3"),
+        ("captures", "CAPTURES", "grep -rc 'flag{' ~/ctf"),
+        ("ops", "OPERATIONS", "ls ~/ops"),
         ("telemetry", "TELEMETRY", "tail -f /var/log/commits"),
         ("uplink", "UPLINK", "nc -lvnp 1337"),
     ]):
         header(slug, title, note, delay=i * 1.3)
     fetch()
     arsenal()
+    flag_agx()
+    flag_signflow()
+    flag_krypt()
+    captures()
+    for i, c in enumerate(CARDS):
+        card(*c, right=i % 2 == 1, below=12 if i < 2 else 0)
     ops()
     telemetry()
     for slug, ico, name, handle in [
-        ("github", "github", "GITHUB", "nithin2719-commits"),
         ("linkedin", "linkedin", "LINKEDIN", "nithin-g"),
+        ("scholar", "googlescholar", "SCHOLAR", "Nithin G"),
+        ("hf", "huggingface", "HUGGING FACE", "nithinm2719"),
         ("ig", "instagram", "INSTAGRAM", "@nit_2719"),
     ]:
         chip(slug, ico, name, handle)
