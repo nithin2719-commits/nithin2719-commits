@@ -11,19 +11,9 @@
 
 <br/>
 
-<img src="./assets/h-flagship.svg" width="100%" alt="flagship" />
+<img src="./assets/h-arsenal.svg" width="100%" alt="arsenal" />
 
-<a href="https://github.com/nithin2719-commits/AGX"><img src="./assets/f-agx.svg" width="100%" alt="AGX — my own AI assistant, on my own machine. 15 model providers, free models, open source." /></a>
-
-<a href="https://github.com/nithin2719-commits/SIGNFLOW"><img src="./assets/f-signflow.svg" width="100%" alt="SignFlow — sign language to text in real time. 87.03% top-1 on ASL Citizen, 2,731 signs, 72 ms per clip. Paper under review at IEEE SPL." /></a>
-
-<img src="./assets/f-krypt.svg" width="100%" alt="KRYPT — autonomous CTF solver. Private." />
-
-<br/>
-
-<img src="./assets/h-captures.svg" width="100%" alt="captures" />
-
-<a href="https://github.com/nithin2719-commits/CTF-writeups"><img src="https://raw.githubusercontent.com/nithin2719-commits/nithin2719-commits/output/captures.svg" width="100%" alt="CTF challenges solved and written up, by category, updated automatically" /></a>
+<img src="./assets/arsenal.svg" width="100%" alt="Arsenal — offensive security: BlackArch, Burp Suite, Metasploit, Wireshark, Nmap, Ghidra. Languages: Python, C, Bash, JavaScript, Django, FastAPI. AI/ML: TensorFlow, scikit-learn, CUDA, Ollama, Claude Code, PyTorch. Systems: Arch Linux, Hyprland, Docker, Git, Blender, Canva." />
 
 <br/>
 
@@ -31,18 +21,10 @@
 
 <div align="center">
 
-<a href="https://github.com/nithin2719-commits/Mailflow"><img src="./assets/p-mailflow.svg" width="50%" alt="Mailflow — catches phishing, fake invoices and lookalike domains inside Gmail" /></a><a href="https://github.com/nithin2719-commits/blackarch_toolbox"><img src="./assets/p-toolbox.svg" width="50%" alt="BlackArch Toolbox — one key opens any of BlackArch's ~4000 tools" /></a>
-<a href="https://github.com/nithin2719-commits/HYPRLAND-CONFIGS"><img src="./assets/p-hyprland.svg" width="50%" alt="HYPRLAND-CONFIGS — a graphite rice that installs itself" /></a><a href="https://github.com/nithin2719-commits/Medios"><img src="./assets/p-medios.svg" width="50%" alt="MediOS — offline billing and stock for a pharmacy" /></a>
-
-<a href="https://github.com/nithin2719-commits?tab=repositories"><img src="https://raw.githubusercontent.com/nithin2719-commits/nithin2719-commits/output/ops.svg" width="100%" alt="My most recently pushed projects, updated automatically" /></a>
+<a href="https://github.com/nithin2719-commits/AGX"><img src="https://raw.githubusercontent.com/nithin2719-commits/nithin2719-commits/output/op-agx.svg" width="33.33%" alt="AGX — my own AI assistant, running on free models" /></a><img src="https://raw.githubusercontent.com/nithin2719-commits/nithin2719-commits/output/op-krypt.svg" width="33.33%" alt="KRYPT — autonomous CTF triage and flag hunter (private)" /><a href="https://github.com/nithin2719-commits/SIGNFLOW"><img src="https://raw.githubusercontent.com/nithin2719-commits/nithin2719-commits/output/op-signflow.svg" width="33.33%" alt="SignFlow — real-time sign language recognition, paper under review at IEEE SPL" /></a>
+<a href="https://github.com/nithin2719-commits/CTF-writeups"><img src="https://raw.githubusercontent.com/nithin2719-commits/nithin2719-commits/output/op-ctf.svg" width="33.33%" alt="CTF writeups — every challenge I solved, step by step" /></a><a href="https://github.com/nithin2719-commits/Mailflow"><img src="https://raw.githubusercontent.com/nithin2719-commits/nithin2719-commits/output/op-mailflow.svg" width="33.33%" alt="Mailflow — catches phishing and fake invoices inside Gmail" /></a><a href="https://github.com/nithin2719-commits/blackarch_toolbox"><img src="https://raw.githubusercontent.com/nithin2719-commits/nithin2719-commits/output/op-toolbox.svg" width="33.33%" alt="BlackArch Toolbox — one menu for all ~4000 BlackArch tools" /></a>
 
 </div>
-
-<br/>
-
-<img src="./assets/h-arsenal.svg" width="100%" alt="arsenal" />
-
-<img src="./assets/arsenal.svg" width="100%" alt="Arsenal — offensive security: BlackArch, Burp Suite, Metasploit, Wireshark, Nmap, Ghidra. Languages: Python, C, Bash, JavaScript, Django, FastAPI. AI/ML: TensorFlow, scikit-learn, CUDA, Ollama, Claude Code, PyTorch. Systems: Arch Linux, Hyprland, Docker, Git, Blender, Canva." />
 
 <br/>
 

@@ -35,7 +35,7 @@ jobs:
       # off the default branch don't count as contributions (no feedback loop).
       - name: Publish to the output branch
         env:
-          PANELS: telemetry ops captures
+          PANELS: telemetry op-agx op-krypt op-signflow op-ctf op-mailflow op-toolbox
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir out
